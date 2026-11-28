@@ -766,7 +766,7 @@ if "selected_my_ro_id" in st.session_state and st.session_state.selected_my_ro_i
                                     save_record(
                                         "HelpRequest",
                                         {
-                                            "work_order_id": j..get("work_order_id"),
+                                            "work_order_id": j.get("work_order_id"),
                                             "ro_number": j.get("ro_number"),
                                             "job_id": jid,
                                             "job_number": j.get("job_number"),

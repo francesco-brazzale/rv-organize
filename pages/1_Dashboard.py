@@ -205,7 +205,7 @@ def _render_mgr_job_live_timers(job_id: str, fallback_job: dict):
         if (j_status in ("waiting_parts", "waiting_warranty", "waiting_approval") or wait_s_display > 0)
         else f"{wait_m} mins",
     )
-    tc3.metric("🎯 Standard Target", f"{std_m} mins")
+    tc3.metric("🎯 Standard Target", f"{std_m} mins ({std_m / 60.0:.2f}h)")
 
 
 def modal_new_work_order():
@@ -287,7 +287,7 @@ def modal_new_work_order():
                 detected = detect_inspection_tiers(j["title"])
                 if detected:
                     mins_preview = calculate_inspection_minutes(detected)
-                    st.caption(f"📋 Auto-Checklist attached: **{' + '.join(detected)}** (Standard Target: **{mins_preview} mins / {mins_preview // 60}h**)")
+                    st.caption(f"📋 Auto-Checklist attached: **{' + '.join(detected)}** (Standard Target: **{mins_preview} mins / {mins_preview / 60.0:.2f}h**)")
             with cj3:
                 st.write("")
                 if st.button("🗑️", key=f"del_job_{j['id']}", help="Remove this job point", use_container_width=True):
@@ -306,6 +306,17 @@ def modal_new_work_order():
                 spec_opts = ["general", "interior", "engine", "body", "detailing"]
                 spec_idx = spec_opts.index(j.get("specialty")) if j.get("specialty") in spec_opts else 0
                 j["specialty"] = st.selectbox("Specialty", spec_opts, index=spec_idx, key=f"j_spec_{j['id']}")
+
+            cur_std_m = safe_int(j.get("standard_minutes"), 60)
+            new_std_h = st.number_input(
+                "⏱️ Standard Time (hours)",
+                min_value=0.0,
+                max_value=100.0,
+                value=round(cur_std_m / 60.0, 2),
+                step=0.5,
+                key=f"j_std_hrs_{j['id']}",
+            )
+            j["standard_minutes"] = int(round(new_std_h * 60.0))
 
             j["job_notes"] = st.text_area("Job Notes", value=j.get("job_notes") or "", key=f"j_notes_{j['id']}")
 
@@ -379,8 +390,12 @@ def modal_new_work_order():
                 for idx_j, j_item in enumerate(st.session_state.modal_jobs):
                     title_val = str(j_item.get("title") or "").strip()
                     tiers = detect_inspection_tiers(title_val)
-                    std_mins = calculate_inspection_minutes(tiers) if tiers else safe_int(j_item.get("standard_minutes"), 60)
-                    checklist_data = build_checklist_state(tiers) if tiers else None
+                    if tiers:
+                        std_mins = calculate_inspection_minutes(tiers)
+                        checklist_data = build_checklist_state(tiers)
+                    else:
+                        std_mins = safe_int(j_item.get("standard_minutes"), 60)
+                        checklist_data = None
 
                     save_record("Job", {
                         "work_order_id": wo_id,
@@ -734,9 +749,10 @@ if active_list:
                             _render_mgr_job_live_timers(mj["id"], mj)
                         else:
                             tc1, tc2, tc3 = st.columns(3)
+                            cur_std_disp = safe_int(mj.get("standard_minutes"), 60)
                             tc1.metric("⏱️ Net Worked Time", f"{safe_int(mj.get('net_minutes'), 0)} mins")
                             tc2.metric("⏳ Waiting Time", f"{safe_int(mj.get('waiting_minutes'), 0)} mins")
-                            tc3.metric("🎯 Standard Target", f"{safe_int(mj.get('standard_minutes'), 60)} mins")
+                            tc3.metric("🎯 Standard Target", f"{cur_std_disp} mins ({cur_std_disp / 60.0:.2f}h)")
 
                         if mj.get("helper_technician_name"):
                             st.info(f"🤝 **Active Helper:** **{mj.get('helper_technician_name')}**")
@@ -770,6 +786,17 @@ if active_list:
                             spec_opts = ["general", "interior", "engine", "body", "detailing"]
                             s_idx = spec_opts.index(mj.get("specialty")) if mj.get("specialty") in spec_opts else 0
                             mj["specialty"] = st.selectbox("Specialty", spec_opts, index=s_idx, key=f"mgr_spec_{wo_id}_{idx}_{mj['id']}")
+
+                        cur_mgr_std_m = safe_int(mj.get("standard_minutes"), 60)
+                        new_mgr_std_h = st.number_input(
+                            "⏱️ Standard Time (hours)",
+                            min_value=0.0,
+                            max_value=100.0,
+                            value=round(cur_mgr_std_m / 60.0, 2),
+                            step=0.5,
+                            key=f"mgr_std_hrs_{wo_id}_{idx}_{mj['id']}",
+                        )
+                        mj["standard_minutes"] = int(round(new_mgr_std_h * 60.0))
 
                         chk_obj = mj.get("inspection_checklist")
                         if chk_obj and chk_obj.get("sections"):
@@ -880,13 +907,20 @@ if active_list:
                         title_val = str(j_item.get("title") or "").strip()
                         tiers = detect_inspection_tiers(title_val)
                         existing_chk = existing_db_rec.get("inspection_checklist")
+                        prev_title = str(existing_db_rec.get("title") or "").strip()
 
                         if tiers and (not existing_chk or existing_chk.get("tiers") != tiers):
                             checklist_data = build_checklist_state(tiers)
                             std_mins = calculate_inspection_minutes(tiers)
+                        elif tiers and title_val != prev_title:
+                            checklist_data = existing_chk
+                            std_mins = calculate_inspection_minutes(tiers)
                         else:
                             checklist_data = existing_chk
-                            std_mins = safe_int(existing_db_rec.get("standard_minutes"), 60)
+                            std_mins = safe_int(
+                                j_item.get("standard_minutes"),
+                                safe_int(existing_db_rec.get("standard_minutes"), 60),
+                            )
 
                         save_record("Job", {
                             "work_order_id": wo_id,
