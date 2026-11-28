@@ -44,6 +44,7 @@ ALL_SECTIONS = [
     ("team_access", "Team & Access"),
     ("manufacturers_service", "Manufacturers Service"),
     ("lot_map", "Lot Map"),
+    ("customers","Customers"),
 ]
 SECTION_KEYS = [k for k, _ in ALL_SECTIONS]
 SECTION_LABELS = {k: lbl for k, lbl in ALL_SECTIONS}
