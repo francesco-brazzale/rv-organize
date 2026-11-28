@@ -135,4 +135,5 @@ Select your user account in the left sidebar and use the navigation menu to acce
 - **12. Performance Mechanic**: Monthly shop clock-in presence hours vs. completed job hours and production bonus percentage by technician.
 - **13. Manufacturers & Service**: Directory of RV manufacturers, component tech support phone lines, emails, attached service emails/bulletins, and quick search for technicians.
 - **14. Lot Map**: Interactive yard map to place and sync `+` coordinates, search vehicles/ROs, filter slots, zoom/cluster markers, assign or move RVs across spots/lanes, mark vehicles In Shop or Delivered, check lane blockers, and manage vehicle photos.
+- **15. Customers**: Searchable customer profiles, contact editing, and full history of Repair Orders, jobs, requested/changed parts, rejects, approvals, and warranty claims.
 """)

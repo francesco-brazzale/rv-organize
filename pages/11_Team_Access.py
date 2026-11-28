@@ -44,10 +44,12 @@ ALL_SECTIONS = [
     ("team_access", "Team & Access"),
     ("manufacturers_service", "Manufacturers Service"),
     ("lot_map", "Lot Map"),
-    ("customers","Customers"),
+    ("customers", "Customers"),
+    ("vehicle_sales", "Vehicle Sales"),
 ]
 SECTION_KEYS = [k for k, _ in ALL_SECTIONS]
 SECTION_LABELS = {k: lbl for k, lbl in ALL_SECTIONS}
+SALES_ALLOWED_ROLES = {"admin", "administrator", "manager", "sales"}
 
 PAGE_KEY_ALIASES = {
     "manufactures_service": "manufacturers_service",
@@ -62,12 +64,15 @@ def _normalize_page_key(raw_key: str) -> str:
     return PAGE_KEY_ALIASES.get(k, k)
 
 
-def _normalize_page_list(pages) -> list[str]:
+def _normalize_page_list(pages, role_key: str | None = None) -> list[str]:
     if not isinstance(pages, list):
         return []
+    role_clean = str(role_key or "").strip().lower()
     normalized = []
     for p in pages:
         nk = _normalize_page_key(p)
+        if nk == "vehicle_sales" and role_clean and role_clean not in SALES_ALLOWED_ROLES:
+            continue
         if nk in SECTION_KEYS and nk not in normalized:
             normalized.append(nk)
     return normalized
@@ -103,12 +108,17 @@ ROLE_PRESETS = {
     "office": {
         "label": "Office / Front Desk",
         "department": "office",
-        "pages": list(SECTION_KEYS),
+        "pages": [k for k in SECTION_KEYS if k != "vehicle_sales"],
     },
     "warehouse": {
         "label": "Warehouse / Parts",
         "department": "warehouse",
         "pages": ["parts_requests", "inventory", "reject_returns", "settings"],
+    },
+    "sales": {
+        "label": "Sales",
+        "department": "sales",
+        "pages": ["vehicle_sales", "customers", "lot_map", "settings"],
     },
     "admin": {
         "label": "Admin",
@@ -117,7 +127,7 @@ ROLE_PRESETS = {
     },
 }
 
-DEPT_OPTIONS = ["technician", "details", "management", "office", "warehouse"]
+DEPT_OPTIONS = ["technician", "details", "management", "office", "warehouse", "sales"]
 
 if "ta_edit_user_id" not in st.session_state:
     st.session_state.ta_edit_user_id = None
@@ -129,8 +139,8 @@ if "ta_pending_preset_role" not in st.session_state:
     st.session_state.ta_pending_preset_role = None
 
 
-def _sync_page_checkboxes(selected_keys: list[str]) -> None:
-    allowed_set = set(_normalize_page_list(selected_keys))
+def _sync_page_checkboxes(selected_keys: list[str], role_key: str | None = None) -> None:
+    allowed_set = set(_normalize_page_list(selected_keys, role_key=role_key))
     for key in SECTION_KEYS:
         st.session_state[f"perm_chk_{key}"] = key in allowed_set
 
@@ -142,7 +152,7 @@ def _load_user_into_form(user_rec: dict) -> None:
         st.session_state.ta_role_select = "admin"
         st.session_state.ta_dept_select = str(user_rec.get("department") or "management").lower()
         st.session_state.ta_active_chk = True
-        _sync_page_checkboxes(list(SECTION_KEYS))
+        _sync_page_checkboxes(list(SECTION_KEYS), role_key="admin")
         return
 
     role_k = str(user_rec.get("role") or "technician").lower()
@@ -153,7 +163,7 @@ def _load_user_into_form(user_rec: dict) -> None:
     if dept_k not in DEPT_OPTIONS:
         dept_k = ROLE_PRESETS[role_k]["department"]
 
-    p_list = _normalize_page_list(user_rec.get("allowed_pages"))
+    p_list = _normalize_page_list(user_rec.get("allowed_pages"), role_key=role_k)
     if not p_list:
         p_list = ROLE_PRESETS[role_k]["pages"]
 
@@ -162,7 +172,7 @@ def _load_user_into_form(user_rec: dict) -> None:
     st.session_state.ta_role_select = role_k
     st.session_state.ta_dept_select = dept_k
     st.session_state.ta_active_chk = bool(user_rec.get("active", True))
-    _sync_page_checkboxes(p_list)
+    _sync_page_checkboxes(p_list, role_key=role_k)
 
 
 def _reset_form_to_defaults() -> None:
@@ -171,7 +181,7 @@ def _reset_form_to_defaults() -> None:
     st.session_state.ta_role_select = "technician"
     st.session_state.ta_dept_select = "technician"
     st.session_state.ta_active_chk = True
-    _sync_page_checkboxes(ROLE_PRESETS["technician"]["pages"])
+    _sync_page_checkboxes(ROLE_PRESETS["technician"]["pages"], role_key="technician")
 
 
 for key in SECTION_KEYS:
@@ -212,7 +222,7 @@ if st.session_state.ta_pending_preset_role:
     if preset_role in ROLE_PRESETS:
         st.session_state.ta_role_select = preset_role
         st.session_state.ta_dept_select = ROLE_PRESETS[preset_role]["department"]
-        _sync_page_checkboxes(ROLE_PRESETS[preset_role]["pages"])
+        _sync_page_checkboxes(ROLE_PRESETS[preset_role]["pages"], role_key=preset_role)
 
 if st.session_state.ta_edit_user_id and st.session_state.ta_edit_user_id not in users_by_id:
     st.session_state.ta_edit_user_id = None
@@ -272,18 +282,28 @@ with st.container(border=True):
                 st.rerun()
 
     st.markdown("**Allowed Pages / Modules**")
-    st.caption("Select which sections this team member can access.")
+    st.caption("Select which sections this team member can access. Vehicle Sales is restricted to Admin, Manager, and Sales.")
     chk_cols = st.columns(3)
     for idx, (sec_key, sec_label) in enumerate(ALL_SECTIONS):
         with chk_cols[idx % 3]:
             if editing_owner:
                 st.session_state[f"perm_chk_{sec_key}"] = True
-            st.checkbox(sec_label, key=f"perm_chk_{sec_key}", disabled=editing_owner)
+                is_chk_disabled = True
+            else:
+                is_chk_disabled = (sec_key == "vehicle_sales" and str(role_choice).lower() not in SALES_ALLOWED_ROLES)
+                if is_chk_disabled:
+                    st.session_state[f"perm_chk_{sec_key}"] = False
+            st.checkbox(sec_label, key=f"perm_chk_{sec_key}", disabled=is_chk_disabled)
 
     selected_pages = (
         list(SECTION_KEYS)
         if editing_owner
-        else [sec_key for sec_key, _ in ALL_SECTIONS if st.session_state.get(f"perm_chk_{sec_key}", False)]
+        else [
+            sec_key
+            for sec_key, _ in ALL_SECTIONS
+            if st.session_state.get(f"perm_chk_{sec_key}", False)
+            and (sec_key != "vehicle_sales" or str(role_choice).lower() in SALES_ALLOWED_ROLES)
+        ]
     )
 
     if st.button(
@@ -327,18 +347,18 @@ st.markdown("### Registered Team Members")
 if users:
     table_rows = []
     for u in users:
-        pages_norm = _normalize_page_list(u.get("allowed_pages"))
+        u_role = str(u.get("role") or "technician").lower()
+        pages_norm = _normalize_page_list(u.get("allowed_pages"), role_key=u_role)
         if pages_norm:
             pages_txt = ", ".join(SECTION_LABELS.get(k, k) for k in pages_norm)
         else:
-            role_k = str(u.get("role") or "technician").lower()
-            fallback_pages = ROLE_PRESETS.get(role_k, ROLE_PRESETS["technician"])["pages"]
+            fallback_pages = ROLE_PRESETS.get(u_role, ROLE_PRESETS["technician"])["pages"]
             pages_txt = ", ".join(SECTION_LABELS.get(k, k) for k in fallback_pages)
 
         is_fixed_owner = _is_owner_admin_record(u)
         table_rows.append({
             "Name": u.get("full_name") or "Unnamed",
-            "Role": "Fixed Owner Admin" if is_fixed_owner else ROLE_PRESETS.get(str(u.get("role") or "").lower(), {}).get("label", u.get("role") or "Technician"),
+            "Role": "Fixed Owner Admin" if is_fixed_owner else ROLE_PRESETS.get(u_role, {}).get("label", u.get("role") or "Technician"),
             "Department": u.get("department") or "",
             "Active": "Yes" if u.get("active", True) else "No",
             "Allowed Sections": pages_txt,

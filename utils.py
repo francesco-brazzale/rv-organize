@@ -30,6 +30,7 @@ ALL_APP_PAGES = [
     ("manufacturers_service", "menu_manufacturers"),
     ("lot_map", "menu_lot_map"),
     ("customers", "menu_customers"),
+    ("vehicle_sales", "menu_vehicle_sales"),
     ("settings", "menu_setting"),
     ("team_access", "menu_team"),
 ]
@@ -37,8 +38,9 @@ ALL_APP_PAGES = [
 DEFAULT_ROLE_PAGES = {
     "technician": ["work_orders", "my_jobs", "manufacturers_service", "lot_map", "reports", "history", "settings"],
     "manager": [k for k, _ in ALL_APP_PAGES],
-    "office": [k for k, _ in ALL_APP_PAGES],
+    "office": [k for k, _ in ALL_APP_PAGES if k != "vehicle_sales"],
     "warehouse": ["parts_requests", "inventory", "reject_returns", "lot_map", "settings"],
+    "sales": ["vehicle_sales", "customers", "lot_map", "settings"],
     "admin": [k for k, _ in ALL_APP_PAGES],
 }
 
@@ -69,6 +71,7 @@ _EN_TRANSLATIONS = {
     "menu_manufacturers": "Manufacturers & Service",
     "menu_lot_map": "Lot Map",
     "menu_customers": "Customers",
+    "menu_vehicle_sales": "Vehicle Sales",
     "menu_team": "Team & Access",
     "menu_setting": "Settings",
     "new_wo": "+ New work order",
@@ -164,6 +167,7 @@ _IT_TRANSLATIONS = {
     "menu_manufacturers": "Produttori e Service",
     "menu_lot_map": "Lot Map",
     "menu_customers": "Clienti",
+    "menu_vehicle_sales": "Vendita Veicoli",
     "menu_team": "Team e Accessi",
     "menu_setting": "Impostazioni",
     "new_wo": "+ Nuovo ordine di lavoro",
@@ -257,6 +261,7 @@ _ES_TRANSLATIONS = {
     "menu_manufacturers": "Fabricantes y Servicio",
     "menu_lot_map": "Lot Map",
     "menu_customers": "Clientes",
+    "menu_vehicle_sales": "Venta de Vehículos",
     "menu_team": "Equipo y Acceso",
     "menu_setting": "Configuración",
     "current_user": "Usuario Actual",
@@ -277,6 +282,7 @@ _FR_TRANSLATIONS = {
     "menu_manufacturers": "Fabricants et Service",
     "menu_lot_map": "Lot Map",
     "menu_customers": "Clients",
+    "menu_vehicle_sales": "Vente de Véhicules",
     "menu_team": "Équipe et accès",
     "menu_setting": "Paramètres",
     "current_user": "Utilisateur actuel",
@@ -297,6 +303,7 @@ _DE_TRANSLATIONS = {
     "menu_manufacturers": "Hersteller & Service",
     "menu_lot_map": "Lot Map",
     "menu_customers": "Kunden",
+    "menu_vehicle_sales": "Fahrzeugverkauf",
     "menu_team": "Team & Zugriff",
     "menu_setting": "Einstellungen",
     "current_user": "Aktueller Benutzer",
@@ -781,8 +788,12 @@ def get_user_allowed_pages(user: dict | None = None) -> list[str]:
         return list(DEFAULT_ROLE_PAGES["admin"])
     pages = u.get("allowed_pages")
     if isinstance(pages, list) and pages:
-        return [str(p) for p in pages]
-    return list(DEFAULT_ROLE_PAGES.get(role, DEFAULT_ROLE_PAGES["technician"]))
+        allowed_list = [str(p) for p in pages]
+    else:
+        allowed_list = list(DEFAULT_ROLE_PAGES.get(role, DEFAULT_ROLE_PAGES["technician"]))
+    if role not in ("admin", "administrator", "manager", "sales"):
+        allowed_list = [p for p in allowed_list if p != "vehicle_sales"]
+    return allowed_list
 
 
 def is_francesco_user(user: dict | None = None) -> bool:
@@ -827,6 +838,15 @@ def enforce_page_access(page_key: str) -> bool:
                     st.rerun()
                 else:
                     st.error("Invalid password.")
+        st.stop()
+        return False
+
+    role = str(user.get("role") or "technician").lower()
+    if page_key == "vehicle_sales" and role not in ("admin", "administrator", "manager", "sales"):
+        st.warning(
+            f"Access restricted for **{user.get('full_name', 'User')}** ({role}). "
+            "Vehicle Sales is restricted to Admin, Manager, and Sales."
+        )
         st.stop()
         return False
 
